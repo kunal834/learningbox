@@ -1,5 +1,19 @@
 <?php
 const TESTING_PRICE_PAISE = 100;
+const TESTING_PURCHASE_PREFIX = '1b4c76a209d83ef5';
+
+function new_purchase_token(bool $testing): string {
+    // Keep the existing 64-character token format and 192 random bits for testing orders.
+    if ($testing) return TESTING_PURCHASE_PREFIX . bin2hex(random_bytes(24));
+    do {
+        $token = bin2hex(random_bytes(32));
+    } while (str_starts_with($token, TESTING_PURCHASE_PREFIX));
+    return $token;
+}
+
+function is_testing_purchase(array $purchase): bool {
+    return !empty($purchase['testing_checkout']) || str_starts_with($purchase['token'], TESTING_PURCHASE_PREFIX);
+}
 
 function testing_checkout_token(string $slug): string {
     return hash_hmac('sha256', $slug, $_SESSION['testing_checkout_secret']);

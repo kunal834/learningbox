@@ -13,6 +13,9 @@ try {
     exit;
 }
 $paid = $purchase['status'] === 'paid';
+$testingPurchase = is_testing_purchase($purchase);
+$showAssessment = $paid && $testingPurchase && $purchase['product_slug'] === 'relationship-health-diagnostic';
+$assessmentUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSelPXsTbzE2-UxmVlNfPYS3f58CNCKOCMOiC2-qzTIyqaFQSw/viewform';
 // page_start($paid ? 'Payment successful' : 'Purchase status'); 
 ?>
 
@@ -99,7 +102,7 @@ $paid = $purchase['status'] === 'paid';
 
 <section class="w-full max-w-2xl rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-8">
     <p class="text-lg font-semibold text-brand-navy" id="payment-status"><?= $paid ? 'Thank you! Your payment is confirmed.' : 'Your payment is not confirmed yet.' ?></p>
-    <p class="mt-3 text-gray-600"><?= $paid ? 'A receipt is queued for your email. Our team will contact you with the next steps for your purchase.' : 'If you completed payment, please allow a few moments for confirmation. Do not pay again while confirmation is pending.' ?></p>
+    <p class="mt-3 text-gray-600"><?= $paid ? ($testingPurchase ? 'Your product is ready. We’ll also send your access link to the email you used at checkout.' : 'A receipt is queued for your email. Our team will contact you with the next steps for your purchase.') : 'If you completed payment, please allow a few moments for confirmation. Do not pay again while confirmation is pending.' ?></p>
     <dl class="my-8 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         <dt>Product / service</dt>
         <dd><?= esc($purchase['product_name']) ?></dd>
@@ -114,11 +117,19 @@ $paid = $purchase['status'] === 'paid';
             <dd><?= esc($purchase['paid_at']) ?></dd><?php endif; ?>
     </dl>
     <div class="flex flex-wrap gap-3">
+      <?php if ($showAssessment): ?><a class="inline-block rounded-lg bg-accent-blue px-5 py-3 font-bold text-white" href="products/product_01/LB%2001%20-%201%20-%20Workplace%20Relationship%20Assessment%20GENERIC.pdf">Open your assessment PDF</a><?php endif; ?>
       <?php if ($paid && $purchase['product_slug'] === 'digital-playbook-for-managers'): ?><a class="inline-block rounded-lg bg-accent-blue px-5 py-3 font-bold text-white" href="product-2-library.php?token=<?= esc($purchase['token']) ?>">Read and download Product 2</a><?php endif; ?>
       <?php if ($paid && $purchase['product_slug'] === 'gen-z-work-toolkit'): ?><a class="inline-block rounded-lg bg-accent-orange px-5 py-3 font-bold text-white" style="background:#FF731E;color:white" href="product-3-library.php?token=<?= esc($purchase['token']) ?>">Read and download Product 3</a><?php endif; ?>
       <a class="inline-block rounded-lg bg-primary px-5 py-3 font-bold text-brand-navy" href="products.php">Browse products</a>
       <a href="contact.html" class="inline-block rounded-lg px-2 py-3 underline">Contact support</a>
     </div>
+    <?php if ($showAssessment): ?>
+      <section class="mt-8" aria-labelledby="assessment-heading">
+        <h2 id="assessment-heading" class="font-display text-xl font-bold text-brand-navy">Workplace Relationship Assessment</h2>
+        <p class="my-3"><a class="underline" href="<?= esc($assessmentUrl) ?>" target="_blank" rel="noopener noreferrer">Open the assessment in a new tab</a></p>
+        <iframe class="w-full rounded-lg border border-gray-200" height="1000" title="Workplace Relationship Assessment" src="<?= esc($assessmentUrl) ?>" referrerpolicy="no-referrer"></iframe>
+      </section>
+    <?php endif; ?>
     <?php if (!$paid): ?><button class="block mt-6 underline" onclick="location.reload()">Refresh status</button>
         <script>
             let attempts = 0;

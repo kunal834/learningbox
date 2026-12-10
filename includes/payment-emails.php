@@ -24,10 +24,36 @@ function payment_email_message(array $job, array $config): array {
     $subject = ($buyer ? 'Your LearningBox payment receipt' : 'New paid LearningBox purchase') . ' - LB-' . $job['id'];
     $intro = $buyer ? 'Hi ' . esc($job['buyer_name']) . ', thank you for your purchase. Your payment has been received. Our team will contact you with the next steps for your product or service.' : 'A new purchase has been paid successfully. Please contact the buyer with the next steps.';
     $details = ['Purchase reference'=>'LB-'.$job['id'],'Product / service'=>$job['product_name'],'Amount paid'=>money($job['amount']),'Payment ID'=>$job['razorpay_payment_id'],'Paid at (UTC)'=>$job['paid_at'],'Buyer'=>$job['buyer_name'],'Email'=>$job['buyer_email'],'Contact number'=>$job['buyer_phone']];
+    $link = rtrim($config['base_url'],'/') . ($buyer ? '/payment-success.php?token='.$job['token'] : '/admin/payments.php');
+    $access = '<p><a href="'.esc($link).'">View purchase details</a></p>';
+    $help = '<p>Questions? Reply to this email or contact '.esc($config['admin_email']).'.</p><p>Regards,<br>LearningBox Team</p>';
+    $testingBuyer = $buyer && is_testing_purchase($job);
+    if ($testingBuyer) {
+        $productName = str_replace(["\r", "\n"], ' ', $job['product_name']);
+        $subject = 'Your order is ready! Access ' . $productName . ' inside';
+        $subject = function_exists('mb_encode_mimeheader')
+            ? mb_encode_mimeheader($subject . ' 🎉', 'UTF-8', 'B', "\r\n")
+            : $subject . ' =?UTF-8?B?8J+OiQ==?=';
+        $firstName = preg_split('/\s+/u', trim($job['buyer_name']), 2)[0] ?: 'there';
+        $intro = 'Hi ' . esc($firstName) . ',</p><p>Welcome to LearningBox! Thank you for purchasing <strong>'
+            . esc($productName) . '</strong>. Your product is ready to access.';
+        $library = [
+            'digital-playbook-for-managers' => 'product-2-library.php',
+            'gen-z-work-toolkit' => 'product-3-library.php',
+        ][$job['product_slug']] ?? 'payment-success.php';
+        $link = rtrim($config['base_url'], '/') . '/' . $library . '?token=' . rawurlencode($job['token']);
+        $access = '<p><a style="display:inline-block;background:#000976;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none" href="'
+            . esc($link) . '">Download / Access Your Product</a></p><p>Direct link<br><a style="overflow-wrap:anywhere" href="'
+            . esc($link) . '">' . esc($link) . '</a></p><h2>How to get started</h2><ol>'
+            . '<li>Open your product using the button above.</li>'
+            . '<li>Open the main PDF first, then use any supporting guides or worksheets included with your product.</li></ol>';
+        $help = '<p>Need help accessing your files? Reply to this email or contact us at <a href="mailto:'
+            . esc($config['admin_email']) . '">' . esc($config['admin_email']) . '</a>, and we’ll help you get sorted.</p><p>Best,<br>LearningBox</p>';
+    }
     $rows = '';
     foreach ($details as $label=>$value) $rows .= '<tr><th align="left" style="padding:10px;border-bottom:1px solid #e5e7eb">'.esc($label).'</th><td style="padding:10px;border-bottom:1px solid #e5e7eb">'.esc($value).'</td></tr>';
-    $link = rtrim($config['base_url'],'/') . ($buyer ? '/payment-success.php?token='.$job['token'] : '/admin/payments.php');
-    $html = '<!DOCTYPE html><html><body style="margin:0;background:#F3F4F6;font-family:Arial,sans-serif;color:#1F2937"><div style="max-width:600px;margin:24px auto;background:white"><div style="background:#000976;color:white;padding:24px;border-bottom:4px solid #F4BD18"><h1>LearningBox</h1><p>Payment confirmed</p></div><div style="padding:24px"><p>'.$intro.'</p><table style="width:100%;border-collapse:collapse">'.$rows.'</table><p><a href="'.esc($link).'">View purchase details</a></p><p>Questions? Reply to this email or contact '.esc($config['admin_email']).'.</p><p>Regards,<br>LearningBox Team</p></div></div></body></html>';
+    $content = $testingBuyer ? $access : '<table style="width:100%;border-collapse:collapse">'.$rows.'</table>'.$access;
+    $html = '<!DOCTYPE html><html><body style="margin:0;background:#F3F4F6;font-family:Arial,sans-serif;color:#1F2937"><div style="max-width:600px;margin:24px auto;background:white"><div style="background:#000976;color:white;padding:24px;border-bottom:4px solid #F4BD18"><h1>LearningBox</h1><p>Payment confirmed</p></div><div style="padding:24px"><p>'.$intro.'</p>'.$content.$help.'</div></div></body></html>';
     $headers = implode("\r\n", [
         'MIME-Version: 1.0',
         'Content-Type: text/html; charset=UTF-8',
@@ -76,7 +102,7 @@ function send_payment_emails(PDO $pdo, ?int $purchaseId = null, bool $retry = fa
                 $pdo->prepare("UPDATE payment_emails SET status='pending', attempts=0, next_attempt_at=UTC_TIMESTAMP() WHERE purchase_id=? AND status IN ('pending','failed')")->execute([$purchaseId]);
             }
         }
-        $sql = "SELECT e.id AS email_id,e.recipient_type,e.attempts,p.* FROM payment_emails e JOIN purchases p ON p.id=e.purchase_id WHERE e.status IN ('pending','failed') AND e.attempts<5 AND e.next_attempt_at<=UTC_TIMESTAMP() AND p.status='paid'";
+        $sql = "SELECT e.id AS email_id,e.recipient_type,e.attempts,p.*,pr.slug AS product_slug FROM payment_emails e JOIN purchases p ON p.id=e.purchase_id JOIN products pr ON pr.id=p.product_id WHERE e.status IN ('pending','failed') AND e.attempts<5 AND e.next_attempt_at<=UTC_TIMESTAMP() AND p.status='paid'";
         $params = [];
         if ($purchaseId !== null) { $sql .= ' AND p.id=?'; $params[] = $purchaseId; }
         $stmt = $pdo->prepare($sql . ' ORDER BY e.id LIMIT 30');

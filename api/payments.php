@@ -69,6 +69,7 @@ try {
         if ($testingCheckout) $product['amount'] = TESTING_PRICE_PAISE;
         // Reuse the session order on retries; neither price nor currency comes from the browser.
         $fingerprint = hash('sha256', json_encode([$product['id'], $product['amount'], $buyer]));
+        if ($testingCheckout) $fingerprint = 'testing:' . $fingerprint;
         $purchase = null;
         if (isset($_SESSION['checkout_orders'][$fingerprint])) {
             $purchase = purchase_by_token($pdo, $_SESSION['checkout_orders'][$fingerprint]);
@@ -82,7 +83,7 @@ try {
                 throw new InvalidArgumentException('Please wait a few seconds before trying again.');
             }
             $_SESSION['last_order_at'] = time();
-            $token = bin2hex(random_bytes(32));
+            $token = new_purchase_token($testingCheckout);
             $pdo->prepare('INSERT INTO purchases (token,product_id,product_name,amount,buyer_name,buyer_email,buyer_phone) VALUES (?,?,?,?,?,?,?)')->execute([$token, $product['id'], $product['name'], $product['amount'], $buyer['name'], $buyer['email'], $buyer['phone']]);
             $id = $pdo->lastInsertId();
             try {
