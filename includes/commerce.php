@@ -1,4 +1,10 @@
 <?php
+const TESTING_PRICE_PAISE = 100;
+
+function testing_checkout_token(string $slug): string {
+    return hash_hmac('sha256', $slug, $_SESSION['testing_checkout_secret']);
+}
+
 function commerce_config(): array {
     static $config;
     if ($config === null) $config = require dirname(__DIR__) . '/config/payments.php';
@@ -114,6 +120,14 @@ function apply_payment(PDO $pdo, array $payment): void {
         }
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+
+    if (($payment['status'] ?? '') === 'captured') {
+        require_once __DIR__ . '/payment-emails.php';
+        $emailResult = send_payment_emails($pdo, (int)$purchase['id']);
+        if ($emailResult['error'] !== '') {
+            error_log('Payment email processing for purchase ' . (int)$purchase['id'] . ': ' . $emailResult['error']);
+        }
+    }
 }
 function purchase_by_token(PDO $pdo, string $token): array {
     if (!preg_match('/^[a-f0-9]{64}$/D', $token)) throw new InvalidArgumentException('Purchase not found.');

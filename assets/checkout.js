@@ -4,7 +4,7 @@ const message = document.getElementById('checkout-message');
 const statusLink = document.getElementById('status-link');
 async function paymentApi(action, body) {
     const apiBase = form.dataset.apiBase || 'api/payments.php';
-    const endpoint = new URL(apiBase, window.location.href);
+    const endpoint = new URL(apiBase, document.baseURI);
     endpoint.searchParams.set('action', action);
     const response = await fetch(endpoint.toString(), {
         method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': form.dataset.csrf},
@@ -28,7 +28,9 @@ form.addEventListener('submit', async event => {
     try {
         if (typeof Razorpay === 'undefined') throw new Error('Secure checkout could not load. Please refresh and try again.');
         const buyer = Object.fromEntries(new FormData(form));
-        const order = await paymentApi('create', {...buyer, slug: form.dataset.slug});
+        const orderDetails = {...buyer, slug: form.dataset.slug};
+        if (form.dataset.testingToken) orderDetails.testing_token = form.dataset.testingToken;
+        const order = await paymentApi('create', orderDetails);
         const statusBase = form.dataset.statusBase || 'payment-success.php';
         const statusUrl = `${statusBase}?token=${encodeURIComponent(order.token)}`;
         const libraryPages = {
@@ -61,7 +63,7 @@ form.addEventListener('submit', async event => {
                 } catch (error) {
                     message.textContent = 'Confirmation is taking longer than expected. Opening your purchase status…';
                 }
-                window.location.assign(paymentConfirmed ? successUrl : statusUrl);
+                window.location.assign(new URL(paymentConfirmed ? successUrl : statusUrl, document.baseURI).href);
             },
             modal: {ondismiss: () => {
                 if (!confirming) {

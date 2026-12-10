@@ -1,6 +1,10 @@
 <?php
 require __DIR__ . '/includes/commerce-layout.php';
 commerce_session();
+$testingCheckout = $testingCheckout ?? false;
+$catalogueUrl = $testingCheckout ? 'testing/' : 'flagship.html';
+$fallbackUrl = $testingCheckout ? 'testing/' : 'products.php';
+$baseHref = $testingCheckout ? '../' : null;
 header('Cache-Control: no-store');
 require __DIR__ . '/config/db.php';
 try {
@@ -10,16 +14,16 @@ try {
 } catch (Throwable $e) {
   error_log('Checkout product lookup failed: ' . $e->getMessage());
   http_response_code(503);
-  page_start('Checkout temporarily unavailable');
+  page_start('Checkout temporarily unavailable', false, $baseHref);
   echo '<p class="mb-4">We could not load this product right now. Please try again shortly.</p>';
-  echo '<a href="products.php" class="underline">Return to products</a>';
+  echo '<a href="' . esc($fallbackUrl) . '" class="underline">Return to products</a>';
   page_end();
   exit;
 }
 if (!$product) {
     http_response_code(404);
-    page_start('Product unavailable');
-    echo '<a href="products.php" class="underline">Browse available products</a>';
+    page_start('Product unavailable', false, $baseHref);
+    echo '<a href="' . esc($fallbackUrl) . '" class="underline">Browse available products</a>';
     page_end();
     exit;
 }
@@ -30,6 +34,13 @@ if (in_array($product['slug'], [
     'digital-playbook-for-managers',
     'gen-z-work-toolkit',
 ], true)) $product['amount'] = 100;
+
+$testingToken = '';
+if ($testingCheckout) {
+    $product['amount'] = TESTING_PRICE_PAISE;
+    $_SESSION['testing_checkout_secret'] ??= bin2hex(random_bytes(32));
+    $testingToken = testing_checkout_token($product['slug']);
+}
 
 // Presentation only: product names, descriptions and amounts remain database-driven.
 $checkoutThemes = [
@@ -44,6 +55,7 @@ $checkoutTheme = $checkoutThemes[$product['slug']] ?? ['tone' => 'diagnostic', '
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <?php if ($baseHref !== null): ?><base href="<?= esc($baseHref) ?>"><?php endif; ?>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= esc($product['name']) ?> | Checkout | LearningBox</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
@@ -86,7 +98,7 @@ $checkoutTheme = $checkoutThemes[$product['slug']] ?? ['tone' => 'diagnostic', '
   <main id="checkout" class="checkout-page" data-product-theme="<?= esc($checkoutTheme['tone']) ?>">
     <section id="hero" class="checkout-hero relative overflow-hidden bg-brand-navy px-4 pb-24 pt-28 text-white sm:px-6 sm:pb-28 sm:pt-32 lg:px-8" aria-labelledby="checkout-heading">
       <div class="relative z-10 mx-auto max-w-6xl">
-        <a href="flagship.html" class="checkout-back mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-gray-300 transition-colors hover:text-primary">
+        <a href="<?= esc($catalogueUrl) ?>" class="checkout-back mb-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-gray-300 transition-colors hover:text-primary">
           <span class="material-symbols-outlined text-lg" aria-hidden="true">arrow_back</span>
           Back to products
         </a>
@@ -143,7 +155,7 @@ $checkoutTheme = $checkoutThemes[$product['slug']] ?? ['tone' => 'diagnostic', '
           </div>
         </section>
 
-        <form id="purchase-form" class="checkout-form min-w-0 rounded-3xl border border-gray-200 bg-white p-6 sm:p-8" data-slug="<?= esc($product['slug']) ?>" data-csrf="<?= esc($_SESSION['commerce_csrf']) ?>" aria-labelledby="details-heading">
+        <form id="purchase-form" class="checkout-form min-w-0 rounded-3xl border border-gray-200 bg-white p-6 sm:p-8" data-slug="<?= esc($product['slug']) ?>" data-csrf="<?= esc($_SESSION['commerce_csrf']) ?>" <?= $testingCheckout ? 'data-testing-token="' . esc($testingToken) . '"' : '' ?> aria-labelledby="details-heading">
           <div class="mb-7 border-b border-gray-100 pb-6">
             <div class="mb-3 flex items-center gap-3">
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-navy/5 text-brand-navy">

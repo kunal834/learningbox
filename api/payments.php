@@ -42,6 +42,14 @@ try {
         $buyer = buyer_details($data);
         $slug = $data['slug'] ?? '';
         if (!is_string($slug)) throw new InvalidArgumentException('Invalid product.');
+        $testingCheckout = array_key_exists('testing_token', $data);
+        if ($testingCheckout && (
+            !is_string($data['testing_token'])
+            || empty($_SESSION['testing_checkout_secret'])
+            || !hash_equals(testing_checkout_token($slug), $data['testing_token'])
+        )) {
+            throw new InvalidArgumentException('Refresh the testing checkout and try again.');
+        }
         // Product 1 has a guided preview page. Its preview/payment request is
         // always charged at INR 1 (100 paise), regardless of browser input or
         // the regular catalogue price.
@@ -58,6 +66,7 @@ try {
         if (in_array($slug, ['relationship-health-diagnostic', 'digital-playbook-for-managers', 'gen-z-work-toolkit'], true)) {
             $product['amount'] = 100;
         }
+        if ($testingCheckout) $product['amount'] = TESTING_PRICE_PAISE;
         // Reuse the session order on retries; neither price nor currency comes from the browser.
         $fingerprint = hash('sha256', json_encode([$product['id'], $product['amount'], $buyer]));
         $purchase = null;
